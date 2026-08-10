@@ -40,7 +40,13 @@ class FrameSink:
 
     def write(self, frame_bgr: np.ndarray) -> None:
         assert self.proc.stdin is not None
-        self.proc.stdin.write(frame_bgr.astype(np.uint8).tobytes())
+        try:
+            self.proc.stdin.write(frame_bgr.astype(np.uint8).tobytes())
+        except BrokenPipeError:
+            raise SystemExit(
+                "[stream] 송출이 끊겼습니다 (ffmpeg 종료). 위의 ffmpeg 에러를 확인하세요 — "
+                "RTMP라면 스트림 URL/키가 맞는지, 방송 권한이 활성화됐는지 확인이 필요합니다."
+            ) from None
 
     def close(self) -> None:
         if self.proc.stdin:

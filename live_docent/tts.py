@@ -12,6 +12,7 @@ class KoreanTTS:
     def __init__(self, voice: str = "Yuna", enabled: bool = True):
         self.voice = voice
         self.enabled = enabled and shutil.which("say") is not None
+        self._proc: Optional[subprocess.Popen] = None
         if self.enabled and voice not in self._available_voices():
             self.voice = next(iter(self._available_voices()), None) or "Yuna"
 
@@ -22,7 +23,6 @@ class KoreanTTS:
             return [line.split()[0] for line in out.splitlines() if "ko_KR" in line]
         except OSError:
             return []
-        self._proc: Optional[subprocess.Popen] = None
 
     def speak(self, text: str) -> None:
         """이전 발화를 끊고 새 안내를 시작한다 (논블로킹)."""

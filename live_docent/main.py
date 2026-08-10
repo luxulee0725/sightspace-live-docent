@@ -73,12 +73,18 @@ def main() -> None:
     match_ms = []          # Latency Profiler: 매칭 1회 소요
     confirm_ms = None      # 프레임 수신 → 첫 자막 반영까지
     first_seen = {}
+    read_fails = 0
     try:
         while True:
             ok, frame = cap.read()
             if not ok:
+                # 라이브 카메라는 워밍업/일시 지연으로 읽기가 실패할 수 있다.
+                read_fails += 1
+                if is_live and read_fails <= 90:
+                    time.sleep(0.03)
+                    continue
                 break
-            now = time.monotonic()
+            read_fails = 0
             frame_idx += 1
 
             if frame_idx % args.match_every == 0:
@@ -86,16 +92,17 @@ def main() -> None:
                 t0 = time.monotonic()
                 artwork_id, score = matcher.match(small[:, :, ::-1])
                 match_ms.append((time.monotonic() - t0) * 1000)
-                first_seen.setdefault(artwork_id, now)
-                video_now = None if is_live else frame_idx / fps
-                confirmed = tracker.update(artwork_id, score, now=video_now)
+                # 라이브는 벽시계, 파일은 영상 시간 — tracker와 지표가 같은 시계를 쓴다.
+                clock = time.monotonic() if is_live else frame_idx / fps
+                first_seen.setdefault(artwork_id, clock)
+                confirmed = tracker.update(artwork_id, score, now=clock)
                 if confirmed:
                     meta = artworks.get(confirmed, {})
                     title = meta.get("title", confirmed)
                     desc = meta.get("desc", "")
                     overlay.set_caption(f"지금 보고 계신 작품 · {title}", desc)
                     tts.speak(f"{title}. {desc}")
-                    confirm_ms = (now - first_seen[confirmed]) * 1000
+                    confirm_ms = (clock - first_seen.pop(confirmed)) * 1000
                     print(f"[docent] 확정: {title} (유사도 {score:.2f}, "
                           f"첫 인식→확정 {confirm_ms:.0f}ms)")
 
